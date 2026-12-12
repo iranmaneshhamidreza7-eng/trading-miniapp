@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0F1224">
+<title>TradeNova</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0F1224;--s1:#181C36;--s2:#232853;--tx:#EEF0FF;--mu:#8F95C2;--ac:#7B8CFF;--up:#3DDC97;--dn:#FF6B81;--warn:#FFC857}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{font-family:Vazirmatn,Tahoma,sans-serif;background:var(--bg);color:var(--tx);padding:14px 14px calc(96px + env(safe-area-inset-bottom));min-height:100vh;line-height:1.7}
+h2{font-size:15px;font-weight:600;color:var(--mu);margin:20px 4px 8px}
+.top{display:flex;justify-content:space-between;align-items:center;padding:4px}
+.brand{font-weight:800;font-size:20px;letter-spacing:-.3px}
+.chip{font-size:12px;padding:3px 10px;border-radius:99px;background:rgba(255,200,87,.14);color:var(--warn);font-weight:600}
+.hero{background:linear-gradient(160deg,#2A3070,#171B3A 70%);border-radius:28px 28px 28px 8px;padding:20px 20px 8px;margin-top:10px}
+.lbl{font-size:13px;color:var(--mu)}
+.big{font-size:40px;font-weight:800;letter-spacing:-1px;line-height:1.3}
+.big small{font-size:16px;font-weight:600;color:var(--mu);margin-inline-start:6px}
+.row{display:flex;gap:10px}
+.row>*{flex:1}
+.stat{background:var(--s1);border-radius:18px;padding:12px 14px;margin-top:10px}
+.stat b{display:block;font-size:18px}
+.up{color:var(--up)}.dn{color:var(--dn)}
+svg.spark{width:100%;height:70px;display:block;margin-top:6px}
+.card{background:var(--s1);border-radius:20px;padding:14px 16px;margin-bottom:10px}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.item:last-child{border:0}
+.sym{font-weight:600}
+.sub{font-size:12px;color:var(--mu)}
+.tag{font-size:11px;padding:1px 8px;border-radius:8px;font-weight:600}
+.tag.BUY{background:rgba(61,220,151,.15);color:var(--up)}
+.tag.SELL{background:rgba(255,107,129,.15);color:var(--dn)}
+button,select,input{font:inherit;color:var(--tx)}
+button{border:0;border-radius:14px;padding:12px 16px;background:var(--s2);cursor:pointer;font-weight:600}
+button:active{transform:scale(.97)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+button.pri{background:var(--ac);color:#0F1224}
+button.buy{background:var(--up);color:#0A2A1D}
+button.sell{background:var(--dn);color:#38101A}
+button.sm{padding:6px 12px;font-size:13px;border-radius:10px}
+button:disabled{opacity:.5}
+select,input{width:100%;background:var(--s2);border:1px solid transparent;border-radius:14px;padding:12px 14px;margin-top:6px}
+.sig{margin-top:10px;padding:10px 12px;border-radius:14px;background:var(--s2);font-size:14px}
+.note{font-size:12px;color:var(--mu);margin:10px 4px}
+nav{position:fixed;inset-inline:12px;bottom:calc(10px + env(safe-area-inset-bottom));display:flex;background:rgba(35,40,83,.92);backdrop-filter:blur(14px);border-radius:26px;padding:6px}
+nav button{flex:1;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--mu);padding:8px 0;border-radius:20px}
+nav button.on{background:var(--ac);color:#0F1224}
+nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.toast{position:fixed;top:14px;inset-inline:14px;background:var(--s2);border-radius:16px;padding:12px 16px;z-index:9;transform:translateY(-120px);transition:transform .25s}
+.toast.show{transform:none}
+.hide{display:none}
+.sw{display:flex;justify-content:space-between;align-items:center}
+.empty{text-align:center;color:var(--mu);padding:26px 10px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="top"><div class="brand">TradeNova</div><div class="chip">حالت آزمایشی</div></div>
+<main id="view"></main>
+<nav id="nav"></nav>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+// آدرس Worker را بعد از ساخت اینجا بگذار (مثلاً https://tradenova-server.XXXX.workers.dev)
+const API_BASE = 'https://tradenova-server.iranmaneshhamidreza7.workers.dev';
+
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+const S = { tab: 'home', me: null, trades: [], sig: null, symbol: 'BTCUSDT', admin: null, error: '' };
+const SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT'];
+const nf = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 });
+const nf4 = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 4 });
+const money = n => nf.format(Number(n) || 0);
+const sign = n => (n > 0 ? '+' : '') + money(n);
+const cls = n => n > 0 ? 'up' : n < 0 ? 'dn' : '';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtTime = ms => new Date(ms).toLocaleString('fa-IR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+async function api(path, body) {
+  const r = await fetch(API_BASE + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': tg ? tg.initData : '' },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'خطای ارتباط با سرور');
+  return d;
+}
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600);
+}
+async function refresh() {
+  try {
+    const [me, tr] = await Promise.all([api('/api/me'), api('/api/trades')]);
+    S.me = me; S.trades = tr.trades; S.error = '';
+    if (me.is_admin && S.tab === 'admin') S.admin = await api('/api/admin/state');
+  } catch (e) { S.error = e.message; }
+  render();
+}
+
+const ICONS = {
+  home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  trade: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
+  wallet: '<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M16 13h2M3 10h18"/>',
+  more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+  admin: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>'
+};
+function renderNav() {
+  const tabs = [['home', 'خانه'], ['trade', 'معاملات'], ['wallet', 'کیف پول'], ['more', 'بیشتر']];
+  if (S.me && S.me.is_admin) tabs.push(['admin', 'مدیریت']);
+  document.getElementById('nav').innerHTML = tabs.map(([k, l]) =>
+    `<button class="${S.tab === k ? 'on' : ''}" data-tab="${k}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg>${l}</button>`).join('');
+}
+
+function spark() {
+  const closed = S.trades.filter(t => t.status === 'CLOSED').reverse();
+  let acc = 0; const pts = [0, ...closed.map(t => (acc += t.pnl))];
+  if (pts.length < 2) pts.push(0);
+  const min = Math.min(...pts), max = Math.max(...pts), span = max - min || 1;
+  const d = pts.map((v, i) => `${i ? 'L' : 'M'}${(i / (pts.length - 1)) * 300} ${60 - ((v - min) / span) * 50}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 300 66" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="none" stroke="#7B8CFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function todayProfit() {
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  return S.trades.filter(t => t.status === 'CLOSED' && t.closed_at >= start.getTime()).reduce((s, t) => s + t.pnl, 0);
+}
+const tradeRow = t => `<div class="item"><div><span class="sym">${esc(t.symbol.replace('USDT', ''))}</span> <span class="tag ${esc(t.side)}">${t.side === 'BUY' ? 'خرید' : 'فروش'}</span>${t.strategy === 'auto' ? ' <span class="chip">ربات</span>' : ''}
+  <div class="sub">${money(t.amount)} دلار · ورود ${nf4.format(t.entry_price)} · ${fmtTime(t.created_at)}</div></div>
+  <div style="text-align:left">${t.status === 'OPEN' ? `<button class="sm" data-close="${t.id}">بستن</button>` : `<b class="${cls(t.pnl)}">${sign(t.pnl)}</b>`}</div></div>`;
+
+function viewHome() {
+  const u = S.me.user, recent = S.trades.slice(0, 4);
+  return `<div class="hero"><div class="lbl">موجودی آزمایشی · ربات ${S.me.settings.auto_demo_enabled === '1' ? 'فعال' : 'متوقف'}</div><div class="big">${money(u.balance)}<small>USD</small></div>${spark()}</div>
+  <div class="row"><div class="stat"><span class="lbl">سود امروز</span><b class="${cls(todayProfit())}">${sign(todayProfit())}</b></div>
+  <div class="stat"><span class="lbl">سود کل</span><b class="${cls(u.profit)}">${sign(u.profit)}</b></div></div>
+  <h2>معاملات اخیر</h2><div class="card">${recent.length ? recent.map(tradeRow).join('') : '<div class="empty">هنوز معامله‌ای ندارید. از بخش معاملات اولین معامله آزمایشی را شروع کنید.</div>'}</div>
+  <p class="note">پول و سود در این برنامه مجازی است و قابل برداشت نیست.</p>`;
+}
+function viewTrade() {
+  const open = S.trades.filter(t => t.status === 'OPEN'), done = S.trades.filter(t => t.status === 'CLOSED').slice(0, 20);
+  const s = S.sig;
+  return `<h2>معامله جدید</h2><div class="card">
+  <label class="lbl">نماد</label><select id="sym">${SYMBOLS.map(x => `<option value="${x}" ${x === S.symbol ? 'selected' : ''}>${x.replace('USDT', '')} / USDT</option>`).join('')}</select>
+  <label class="lbl" style="display:block;margin-top:10px">مبلغ (دلار مجازی)</label><input id="amt" type="number" inputmode="decimal" min="1" value="10">
+  <button class="sm" id="sigBtn" style="margin-top:10px">تحلیل بازار</button>
+  ${s ? `<div class="sig">پیشنهاد آموزشی: <b>${s.action === 'BUY' ? 'خرید' : s.action === 'SELL' ? 'فروش' : 'انتظار'}</b> · RSI ${nf.format(s.rsi)} · قیمت ${nf4.format(s.price)}<div class="sub">${esc(s.note)}</div></div>` : ''}
+  <div class="row" style="margin-top:12px"><button class="buy" data-open="BUY">خرید</button><button class="sell" data-open="SELL">فروش</button></div></div>
+  <h2>باز</h2><div class="card">${open.length ? open.map(tradeRow).join('') : '<div class="empty">معامله بازی ندارید</div>'}</div>
+  <h2>تاریخچه</h2><div class="card">${done.length ? done.map(tradeRow).join('') : '<div class="empty">تاریخچه خالی است</div>'}</div>`;
+}
+function viewWallet() {
+  const u = S.me.user, st = S.me.settings, rate = Number(st.usd_toman_rate);
+  return `<div class="hero"><div class="lbl">موجودی مجازی</div><div class="big">${money(u.balance)}<small>USD</small></div>
+  ${rate ? `<div class="sub" style="padding-bottom:14px">حدود ${money(u.balance * rate)} تومان (فقط نمایشی)</div>` : '<div style="height:14px"></div>'}</div>
+  <div class="row" style="margin-top:10px"><button disabled>واریز</button><button disabled>برداشت</button></div>
+  <p class="note">واریز و برداشت در نسخه آزمایشی غیرفعال است.</p>
+  <h2>اشتراک</h2><div class="card">
+  <div class="sw"><div><b>${st.subscription_price ? money(st.subscription_price) + ' تومان' : 'قیمت بزودی'}</b><div class="sub">${st.trial_days ? money(st.trial_days) + ' روز دوره آزمایشی' : ''}</div></div>
+  ${st.payment_gateway_url ? '<button class="pri" id="payBtn">پرداخت</button>' : '<button disabled>بزودی</button>'}</div></div>`;
+}
+function viewMore() {
+  const u = S.me.user;
+  return `<h2>حساب</h2><div class="card"><div class="item"><span>نام</span><b>${esc(u.first_name || 'کاربر')}</b></div>
+  <div class="item"><span>نام کاربری</span><b>${u.username ? '@' + esc(u.username) : '—'}</b></div>
+  <div class="item"><span>زبان</span><b>فارسی</b></div></div>
+  <h2>هشدار</h2><div class="card"><p class="sub">TradeNova در حال حاضر فقط محیط آزمایشی است. معامله‌گری واقعی ممکن است باعث از دست رفتن سرمایه شود و هیچ سودی تضمین نمی‌شود.</p></div>`;
+}
+function viewAdmin() {
+  if (!S.admin) return '<div class="empty">در حال بارگذاری…</div>';
+  const st = S.admin.settings;
+  const field = (k, label, ph) => `<label class="lbl">${label}</label><div class="row" style="gap:6px"><input data-key="${k}" value="${esc(st[k])}" placeholder="${ph || ''}" style="margin-top:4px"><button class="sm" data-save="${k}" style="flex:0 0 auto;margin-top:4px">ثبت</button></div>`;
+  return `<h2>تنظیمات</h2><div class="card">
+  <div class="sw"><span>معامله آزمایشی</span><button class="sm ${st.demo_trading_enabled === '1' ? 'pri' : ''}" data-toggle="demo_trading_enabled">${st.demo_trading_enabled === '1' ? 'روشن' : 'خاموش'}</button></div>
+  <div class="sw" style="margin-top:10px"><span>ربات خودکار</span><button class="sm ${st.auto_demo_enabled === '1' ? 'pri' : ''}" data-toggle="auto_demo_enabled">${st.auto_demo_enabled === '1' ? 'روشن' : 'خاموش'}</button></div>
+  <div class="sw" style="margin-top:10px"><span>حالت تعمیر</span><button class="sm ${st.maintenance_mode === '1' ? 'pri' : ''}" data-toggle="maintenance_mode">${st.maintenance_mode === '1' ? 'روشن' : 'خاموش'}</button></div>
+  <div class="sw" style="margin-top:10px"><span>حالت برنامه</span><span class="chip">آزمایشی (واقعی هنوز قفل است)</span></div></div>
+  <div class="card">${field('payment_gateway_url', 'لینک درگاه پرداخت', 'https://…')}<div style="height:8px"></div>${field('subscription_price', 'قیمت اشتراک (تومان)')}
+  <div style="height:8px"></div>${field('trial_days', 'روز دوره آزمایشی')}<div style="height:8px"></div>${field('usd_toman_rate', 'نرخ دلار به تومان (نمایشی)')}</div>
+  <h2>کاربران (${S.admin.users.length})</h2><div class="card">${S.admin.users.map(x => `<div class="item"><div><span class="sym">${esc(x.first_name || x.id)}</span><div class="sub">${money(x.balance)} دلار · سود ${sign(x.profit)}</div></div>
+  <div style="display:flex;gap:6px"><button class="sm" data-reset="${x.id}">ریست</button><button class="sm ${x.enabled ? '' : 'dn'}" data-user="${x.id}" data-en="${x.enabled ? 0 : 1}">${x.enabled ? 'غیرفعال' : 'فعال'}</button></div></div>`).join('')}</div>`;
+}
+
+function render() {
+  const v = document.getElementById('view');
+  if (S.error && !S.me) { v.innerHTML = `<div class="card empty">${esc(S.error)}<br><br><button class="pri" id="retry">تلاش دوباره</button></div>`; return; }
+  if (!S.me) { v.innerHTML = '<div class="empty">در حال بارگذاری…</div>'; return; }
+  v.innerHTML = { home: viewHome, trade: viewTrade, wallet: viewWallet, more: viewMore, admin: viewAdmin }[S.tab]();
+  renderNav();
+}
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  try {
+    if (b.id === 'retry') return refresh();
+    if (b.dataset.tab) { S.tab = b.dataset.tab; if (S.tab === 'admin') S.admin = await api('/api/admin/state').catch(() => null); return render(); }
+    if (b.id === 'sigBtn') { S.symbol = document.getElementById('sym').value; b.disabled = true; S.sig = await api('/api/signal?symbol=' + S.symbol); return render(); }
+    if (b.dataset.open) {
+      S.symbol = document.getElementById('sym').value;
+      const amount = Number(document.getElementById('amt').value);
+      b.disabled = true;
+      await api('/api/trade/open', { symbol: S.symbol, side: b.dataset.open, amount });
+      toast('معامله آزمایشی باز شد'); return refresh();
+    }
+    if (b.dataset.close) { b.disabled = true; const r = await api('/api/trade/close', { id: Number(b.dataset.close) }); toast('بسته شد: ' + sign(r.pnl) + ' دلار'); return refresh(); }
+    if (b.id === 'payBtn') { const url = S.me.settings.payment_gateway_url; return tg && tg.openLink ? tg.openLink(url) : window.open(url, '_blank'); }
+    if (b.dataset.toggle) { const k = b.dataset.toggle; await api('/api/admin/action', { action: 'set_setting', key: k, value: S.admin.settings[k] === '1' ? '0' : '1' }); toast('ثبت شد'); return refresh(); }
+    if (b.dataset.save) { const k = b.dataset.save; const val = document.querySelector(`input[data-key="${k}"]`).value; await api('/api/admin/action', { action: 'set_setting', key: k, value: val }); toast('ثبت شد'); return refresh(); }
+    if (b.dataset.reset) { if (!confirm('موجودی این کاربر ریست شود؟')) return; await api('/api/admin/action', { action: 'reset_balance', user_id: Number(b.dataset.reset) }); toast('ریست شد'); return refresh(); }
+    if (b.dataset.user) { await api('/api/admin/action', { action: 'set_user_enabled', user_id: Number(b.dataset.user), enabled: b.dataset.en === '1' }); toast('ثبت شد'); return refresh(); }
+  } catch (err) { toast(err.message); b.disabled = false; }
+});
+
+render();
+refresh();
+</script>
+</body>
+</html>
